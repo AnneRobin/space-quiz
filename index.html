@@ -123,6 +123,20 @@
     .result-score { margin: 24px 0 2px; color: var(--purple); font-size: 39px; font-weight: 800; letter-spacing: -.05em; }
     .result-score small { color: var(--muted); font-size: 18px; font-weight: 600; }
     .result-caption { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .all-correct { margin: 18px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--green-soft); color: var(--green); font-weight: 700; }
+    .review { margin-top: 20px; text-align: left; }
+    .review h3 { margin: 0 0 13px; font-size: 20px; letter-spacing: -.03em; }
+    .missed-list { display: grid; gap: 12px; }
+    .missed-card { padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .missed-card h4 { margin: 0 0 10px; font-size: 15px; line-height: 1.35; }
+    .answer-row { display: grid; grid-template-columns: 112px 1fr; gap: 8px; margin: 7px 0 0; }
+    .answer-row dt { color: var(--muted); font-size: 12px; font-weight: 800; }
+    .answer-row dd { margin: 0; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+    .answer-row.yours dd { color: var(--red); }
+    .answer-row.correct-answer dd { color: var(--green); }
+    .missed-fact { margin: 11px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .secondary { margin-top: 12px; background: var(--purple-soft); color: var(--purple); border: 1px solid var(--line); }
+    .secondary:hover { background: var(--purple-soft); }
     .footer { margin: 22px 0 0; color: var(--muted); font-size: 11px; text-align: center; }
     .footer span { color: #a48bea; }
     @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
@@ -138,6 +152,7 @@
       .radar-label { right: 23px; top: 53px; }
       .hero-bottom { font-size: 8px; }
       .content { padding: 24px 21px; }
+      .answer-row { grid-template-columns: 96px 1fr; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
     @media (prefers-reduced-motion: reduce) { .content::before { animation-name: none; } }
@@ -181,6 +196,13 @@
           <p id="result-message"></p>
           <div class="result-score"><span id="final-score"></span> <small>/ 10</small></div>
           <div class="result-caption">Questions correct</div>
+          <p class="all-correct" id="all-correct" hidden>✓ Perfect mission! You answered every question correctly.</p>
+          <button class="primary" id="review-missed" type="button" hidden>Review missed answers <span aria-hidden="true">→</span></button>
+          <section class="review" id="review" hidden aria-labelledby="review-title">
+            <h3 id="review-title" tabindex="-1">Missed answers</h3>
+            <div class="missed-list" id="missed-list"></div>
+            <button class="primary secondary" id="close-review" type="button">Back to results <span aria-hidden="true">←</span></button>
+          </section>
           <button class="primary" id="restart" type="button">Play again <span aria-hidden="true">↗</span></button>
         </div>
       </div>
@@ -212,6 +234,7 @@
     let current = 0;
     let score = 0;
     let answered = false;
+    let selectedAnswers = [];
 
     function renderQuestion() {
       const item = questions[current];
@@ -242,6 +265,7 @@
       if (answered) return;
       const moveFocus = answers.contains(document.activeElement);
       answered = true;
+      selectedAnswers[current] = selected;
       const item = questions[current];
       const isCorrect = selected === item.correct;
       if (isCorrect) score++;
@@ -290,18 +314,80 @@
         document.querySelector("#result-emoji").textContent = reaction[0];
         document.querySelector("#result-title").textContent = reaction[1];
         document.querySelector("#result-message").textContent = reaction[2];
+        renderMissedAnswers();
         document.querySelector("#result-title").setAttribute("tabindex", "-1");
         document.querySelector("#result-title").focus();
       }
     });
 
+    function renderMissedAnswers() {
+      const missedList = document.querySelector("#missed-list");
+      const reviewButton = document.querySelector("#review-missed");
+      const allCorrect = document.querySelector("#all-correct");
+      const missed = questions
+        .map((item, index) => ({ item, index, selected: selectedAnswers[index] }))
+        .filter(({ item, selected }) => selected !== item.correct);
+
+      missedList.replaceChildren();
+      if (missed.length === 0) {
+        reviewButton.hidden = true;
+        allCorrect.hidden = false;
+        return;
+      }
+
+      allCorrect.hidden = true;
+      reviewButton.hidden = false;
+      missed.forEach(({ item, selected }) => {
+        const card = document.createElement("article");
+        card.className = "missed-card";
+
+        const heading = document.createElement("h4");
+        heading.textContent = item.question;
+
+        const yours = document.createElement("dl");
+        yours.className = "answer-row yours";
+        const yoursLabel = document.createElement("dt");
+        yoursLabel.textContent = "Your answer:";
+        const yoursAnswer = document.createElement("dd");
+        yoursAnswer.textContent = `× ${item.answers[selected]}`;
+        yours.append(yoursLabel, yoursAnswer);
+
+        const correct = document.createElement("dl");
+        correct.className = "answer-row correct-answer";
+        const correctLabel = document.createElement("dt");
+        correctLabel.textContent = "Correct answer:";
+        const correctAnswer = document.createElement("dd");
+        correctAnswer.textContent = `✓ ${item.answers[item.correct]}`;
+        correct.append(correctLabel, correctAnswer);
+
+        const fact = document.createElement("p");
+        fact.className = "missed-fact";
+        fact.textContent = item.fact;
+        card.append(heading, yours, correct, fact);
+        missedList.append(card);
+      });
+    }
+
+    document.querySelector("#review-missed").addEventListener("click", () => {
+      document.querySelector("#review").hidden = false;
+      document.querySelector("#review-title").focus();
+    });
+
+    document.querySelector("#close-review").addEventListener("click", () => {
+      document.querySelector("#review").hidden = true;
+      document.querySelector("#review-missed").focus();
+    });
+
     document.querySelector("#restart").addEventListener("click", () => {
       current = 0;
       score = 0;
+      selectedAnswers = [];
       document.querySelector("#score").textContent = score;
       progress.setAttribute("aria-valuenow", "0");
       progressFill.style.width = "0%";
       result.hidden = true;
+      document.querySelector("#review").hidden = true;
+      document.querySelector("#missed-list").replaceChildren();
       quiz.hidden = false;
       renderQuestion();
       question.setAttribute("tabindex", "-1");
